@@ -9,6 +9,7 @@ import { PwaInstallModal } from '@/components/layout/PwaInstallBanner';
 import { OfflineNotice } from '@/components/layout/OfflineNotice';
 import { ExternalRedirectModal } from '@/components/common/ExternalRedirectModal';
 import { LandingPage } from '@/components/landing/LandingPage';
+import { DotflickFooter } from '@/components/brand/DotflickFooter';
 import { HomeDashboard } from '@/components/dashboard/HomeDashboard';
 import { AiNavigator } from '@/components/navigator/AiNavigator';
 import { ModelExplorer } from '@/components/models/ModelExplorer';
@@ -254,6 +255,7 @@ export default function AquaRouteApp() {
               onRefreshOllama={handleRefreshOllama}
             />
           )}
+          <DotflickFooter />
         </main>
       </div>
 
