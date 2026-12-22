@@ -3,8 +3,8 @@ import { NextRequest, NextResponse } from 'next/server';
 export async function POST(req: NextRequest) {
   try {
     const apiKey = 
-      process.env.GROQ_API_KEY || 
-      req.headers.get('x-groq-api-key');
+      req.headers.get('x-groq-api-key') ||
+      process.env.GROQ_API_KEY;
 
     if (!apiKey) {
       return NextResponse.json(
@@ -64,6 +64,7 @@ export async function POST(req: NextRequest) {
     const decoder = new TextDecoder();
     let hasStartedReasoning = false;
     let hasEndedReasoning = false;
+    let pending = '';
 
     const customStream = new ReadableStream({
       async start(controller) {
@@ -78,7 +79,11 @@ export async function POST(req: NextRequest) {
             const { done, value } = await reader.read();
             if (done) break;
 
-            const textChunk = decoder.decode(value, { stream: true });
+            pending += decoder.decode(value, { stream: true });
+            const boundary = pending.lastIndexOf('\n');
+            if (boundary < 0) continue;
+            const textChunk = pending.slice(0, boundary + 1);
+            pending = pending.slice(boundary + 1);
             const lines = textChunk.split('\n').filter(l => l.trim() !== '');
 
             for (const line of lines) {
@@ -125,9 +130,9 @@ export async function POST(req: NextRequest) {
           }
         } catch (err: any) {
           controller.error(err);
-        } finally {
-          controller.close();
+          return;
         }
+        controller.close();
       },
     });
 

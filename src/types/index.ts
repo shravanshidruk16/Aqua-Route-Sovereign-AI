@@ -199,7 +199,7 @@ export interface AuditRecord {
   selectedModel: string;
   executionLocation: string;
   decisionReason: string;
-  executionStatus: 'COMPLETED' | 'REDIRECTED_ONLINE' | 'POLICY_BLOCKED' | 'LOCAL_EXECUTED';
+  executionStatus: 'RECOMMENDED' | 'COMPLETED' | 'REDIRECTED_ONLINE' | 'POLICY_BLOCKED' | 'LOCAL_EXECUTED';
 }
 
 export interface ChatMessage {

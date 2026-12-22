@@ -122,12 +122,17 @@ export async function streamOllamaChat(
 
   const decoder = new TextDecoder();
   let done = false;
+  let pending = '';
 
   while (!done) {
     const { value, done: readerDone } = await reader.read();
     done = readerDone;
     if (value) {
-      const chunkStr = decoder.decode(value, { stream: true });
+      pending += decoder.decode(value, { stream: true });
+      const boundary = pending.lastIndexOf('\n');
+      if (boundary < 0) continue;
+      const chunkStr = pending.slice(0, boundary + 1);
+      pending = pending.slice(boundary + 1);
       const lines = chunkStr.split('\n').filter(line => line.trim() !== '');
       for (const line of lines) {
         try {

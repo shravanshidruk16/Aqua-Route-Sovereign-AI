@@ -36,6 +36,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   isOnline,
 }) => {
   const viewTitles: Record<AppView, { title: string; subtitle: string }> = {
+    operations: { title: 'Company AI Operations', subtitle: 'Usage, evaluations and governance evidence' },
     landing: { title: 'AquaRoute Sovereign AI', subtitle: 'Architecture & Overview' },
     dashboard: { title: 'Executive Dashboard', subtitle: 'Your AI. Your Rules.' },
     navigator: { title: 'AI Navigator', subtitle: 'Autonomous Workload & Execution Path Engine' },

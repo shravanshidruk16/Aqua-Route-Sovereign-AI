@@ -26,7 +26,7 @@ import {
 } from '@/types';
 import { SAMPLE_PROMPTS } from '@/data/samplePrompts';
 import { executeRoutingAnalysis, RoutingPreferences } from '@/lib/routingEngine';
-import { saveRecentDecision, saveAuditLog } from '@/lib/storage';
+import { saveRecentDecision, saveAuditLog, getUserPreferences } from '@/lib/storage';
 import { RecommendationResultModal } from './RecommendationResultModal';
 
 interface AiNavigatorProps {
@@ -52,6 +52,7 @@ export const AiNavigator: React.FC<AiNavigatorProps> = ({
   const [sensitivity, setSensitivity] = useState<SensitivityLevel>('INTERNAL');
   const [priorityWeight, setPriorityWeight] = useState<RoutingPreferences['priorityWeight']>('balanced');
   const [isAnalyzing, setIsAnalyzing] = useState(false);
+  const [analysisError, setAnalysisError] = useState('');
   const [activeDecision, setActiveDecision] = useState<RoutingDecision | null>(null);
   const [isResultOpen, setIsResultOpen] = useState(false);
 
@@ -61,13 +62,22 @@ export const AiNavigator: React.FC<AiNavigatorProps> = ({
 
     const currentSens = overrideSensitivity || sensitivity;
 
+    setAnalysisError('');
     setIsAnalyzing(true);
 
     setTimeout(() => {
+      const policy = getUserPreferences();
       const decision = executeRoutingAnalysis(textToAnalyze, currentSens, hardware, {
         priorityWeight,
-        allowCloudProviders: true,
+        allowCloudProviders: policy.allowCloudProviders && !policy.localOnlyMode,
+        blockedProviders: policy.blockedProviders,
       });
+
+      if (decision.hardwareCompatibilityState === 'UNSUPPORTED') {
+        setAnalysisError('No model meets the selected privacy, capability and hardware requirements. Adjust the task or hardware before proceeding.');
+        setIsAnalyzing(false);
+        return;
+      }
 
       // Save to recent decisions
       saveRecentDecision(decision);
@@ -76,13 +86,13 @@ export const AiNavigator: React.FC<AiNavigatorProps> = ({
       saveAuditLog({
         requestId: decision.id,
         timestamp: decision.timestamp,
-        taskSnippet: decision.userTask.slice(0, 80) + '...',
+        taskSnippet: '[Prompt omitted from audit record]',
         sensitivity: decision.sensitivityLevel,
         policyApplied: `Sovereign Gateway: ${decision.sensitivityLevel} Gate`,
         selectedModel: decision.recommendedModel.name,
         executionLocation: decision.executionLocation,
         decisionReason: decision.reason,
-        executionStatus: decision.executionPath === 'LOCAL_MODEL' ? 'LOCAL_EXECUTED' : 'REDIRECTED_ONLINE',
+        executionStatus: 'RECOMMENDED',
       });
 
       setActiveDecision(decision);
@@ -99,6 +109,7 @@ export const AiNavigator: React.FC<AiNavigatorProps> = ({
 
   return (
     <div className="max-w-5xl mx-auto px-4 py-8 space-y-8">
+      {analysisError && <p role="alert" className="rounded-xl bg-amber-50 p-4 text-sm text-amber-900">{analysisError}</p>}
       {/* Header */}
       <div className="space-y-2">
         <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold bg-teal-50 text-teal-800 border border-teal-200">

@@ -84,7 +84,7 @@ export const SovereigntyCenter: React.FC = () => {
           Sovereignty Center
         </h1>
         <p className="text-xs sm:text-sm text-[#717784] max-w-2xl leading-relaxed">
-          Enforce immutable privacy gates, manage enterprise allowlists, and inspect cryptographic execution records. Models can never override your data policy.
+          Configure routing preferences and inspect browser-local decision records. These records are editable and are not immutable or cryptographically verified. Deployment controls must enforce organization policies.
         </p>
       </div>
 
@@ -200,7 +200,7 @@ export const SovereigntyCenter: React.FC = () => {
       <div className="bg-white rounded-3xl p-6 shadow-sm border border-[#E2E8F0] space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-3 border-b border-[#F1F4F8]">
           <div>
-            <h2 className="text-sm font-bold text-[#111318]">Immutable Routing Audit Logs</h2>
+            <h2 className="text-sm font-bold text-[#111318]">Local Routing Decision Records</h2>
             <p className="text-xs text-[#717784]">Cryptographic record of policy decisions (Zero confidential prompt leakage)</p>
           </div>
 

@@ -1,10 +1,10 @@
-import { 
-  Model, 
-  HardwareProfile, 
-  SensitivityLevel, 
-  TaskCategory, 
-  RoutingDecision, 
-  ExecutionPathType 
+import {
+  Model,
+  HardwareProfile,
+  SensitivityLevel,
+  TaskCategory,
+  RoutingDecision,
+  ExecutionPathType
 } from '@/types';
 import { MODELS_CATALOGUE } from '@/data/modelsData';
 import { evaluateHardwareCompatibility } from './hardwareDetector';
@@ -24,9 +24,9 @@ export function detectTaskCategoryAndComplexity(taskText: string): {
 } {
   const lower = taskText.toLowerCase();
 
-  const isAgentic = 
+  const isAgentic =
     /agent|autonomous|workflow|monitor log|execute command|tool use|automate|pipe|webhook/i.test(lower);
-  const requiresVision = 
+  const requiresVision =
     /image|picture|photo|blueprint|screenshot|visual|diagram|chart/i.test(lower);
 
   let category: TaskCategory = 'General Chat';
@@ -75,8 +75,8 @@ export function executeRoutingAnalysis(
 
   // STAGE 1: PRIVACY GATE
   // A cloud model must NEVER be recommended if sensitivity is CONFIDENTIAL or HIGHLY_SENSITIVE!
-  const cloudAllowedByPolicy = 
-    preferences.allowCloudProviders && 
+  const cloudAllowedByPolicy =
+    preferences.allowCloudProviders &&
     (sensitivity === 'PUBLIC' || sensitivity === 'INTERNAL');
 
   const whyRejected: { candidateName: string; reason: string }[] = [];
@@ -120,9 +120,9 @@ export function executeRoutingAnalysis(
 
     // Check Hardware compatibility for local open-weight models
     let hardwarePass = true;
-    let hardwareEvaluation = evaluateHardwareCompatibility(model, hardware);
+    const hardwareEvaluation = evaluateHardwareCompatibility(model, hardware);
 
-    if (model.isOpenWeight) {
+    if (!isRemoteExecution) {
       if (hardwareEvaluation.state === 'UNSUPPORTED') {
         hardwarePass = false;
         whyRejected.push({
@@ -138,9 +138,9 @@ export function executeRoutingAnalysis(
     const estOutputTokens = 600;
     const estTotalTokens = estInputTokens + estOutputTokens;
 
-    const costUSD = model.isOpenWeight 
-      ? 0.00 
-      : ((estInputTokens / 1_000_000) * model.pricing.inputPerMillion) + 
+    const costUSD = !isRemoteExecution
+      ? 0.00
+      : ((estInputTokens / 1_000_000) * model.pricing.inputPerMillion) +
         ((estOutputTokens / 1_000_000) * model.pricing.outputPerMillion);
 
     const latencyMs = model.benchmarks.avgLatencyMs;
@@ -181,12 +181,12 @@ export function executeRoutingAnalysis(
       costWeight = 0.15;
     }
 
-    const privacyBonus = model.isOpenWeight ? 100 : 40;
-    const costBonus = model.isOpenWeight ? 100 : Math.max(0, 100 - (costUSD * 3000));
+    const privacyBonus = !isRemoteExecution ? 100 : 40;
+    const costBonus = !isRemoteExecution ? 100 : Math.max(0, 100 - (costUSD * 3000));
     const greenBonus = Math.max(0, 100 - (energyWh * 40));
     const latencyBonus = Math.max(0, 100 - (latencyMs / 20));
 
-    const totalScore = 
+    const totalScore =
       (capabilityScore * qualityWeight) +
       (costBonus * costWeight) +
       (privacyBonus * privacyWeight) +
@@ -194,7 +194,7 @@ export function executeRoutingAnalysis(
       (greenBonus * greenWeight);
 
     let executionPath: ExecutionPathType = 'LOCAL_MODEL';
-    if (!model.isOpenWeight) {
+    if (isRemoteExecution) {
       executionPath = 'CLOUD_MODEL';
     } else if (isAgentic) {
       executionPath = 'AGENT_WORKFLOW';
@@ -229,8 +229,8 @@ export function executeRoutingAnalysis(
       executionPath: 'LOCAL_MODEL',
       recommendedModel: fallbackModel,
       executionLocation: 'Ollama / Local Runtime',
-      reason: 'Strict privacy constraint required local execution on restricted hardware.',
-      whySelected: ['Fits tightly constrained memory footprint', 'Strict zero-cloud data sovereignty'],
+      reason: 'No model passed the requested policy, capability and hardware constraints. Do not execute this fallback recommendation.',
+      whySelected: ['No compatible candidate available; adjust hardware or task requirements.'],
       whyRejected,
       expectedQuality: 'Standard',
       expectedLatencyMs: 400,
@@ -238,9 +238,9 @@ export function executeRoutingAnalysis(
       estimatedEnergyWh: 0.1,
       estimatedCarbonG: 0.02,
       estimatedWaterMl: 0.15,
-      hardwareCompatibilityState: 'COMPATIBLE',
+      hardwareCompatibilityState: 'UNSUPPORTED',
       alternatives: [],
-      confidenceScore: 78,
+      confidenceScore: 0,
       limitations: 'Due to severe hardware RAM limitations, higher-accuracy models were filtered out.',
     };
   }
@@ -309,7 +309,7 @@ export function executeRoutingAnalysis(
     hardwareCompatibilityState: hardwareEval.state,
     alternatives,
     confidenceScore: Math.min(98, Math.round(topPick.score)),
-    limitations: selectedModel.isOpenWeight 
+    limitations: selectedModel.isOpenWeight
       ? 'Context length is bounded by available local RAM. Running concurrent GPU applications may reduce tokens/sec.'
       : 'Cloud execution requires constant internet connection and consumes provider quota.',
   };

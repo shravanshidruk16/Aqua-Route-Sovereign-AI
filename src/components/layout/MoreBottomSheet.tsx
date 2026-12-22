@@ -44,6 +44,7 @@ export const MoreBottomSheet: React.FC<MoreBottomSheetProps> = ({
   if (!isOpen) return null;
 
   const moreItems = [
+    { id: 'operations' as AppView, title: 'Company AI Operations', desc: 'Usage, evaluations and governance', icon: BarChart3, color: 'text-teal-600 bg-teal-50' },
     {
       id: 'workspace' as AppView,
       title: 'AI Workspace',
@@ -68,14 +69,14 @@ export const MoreBottomSheet: React.FC<MoreBottomSheetProps> = ({
     {
       id: 'metrics' as AppView,
       title: 'Aqua Metrics',
-      desc: 'Real energy, carbon & water tracking',
+      desc: 'Illustrative energy, carbon & water metrics',
       icon: Droplet,
       color: 'text-cyan-600 bg-cyan-50',
     },
     {
       id: 'sovereignty' as AppView,
       title: 'Sovereignty Center',
-      desc: 'Privacy policies & immutable audit logs',
+      desc: 'Privacy preferences & local decision records',
       icon: ShieldCheck,
       color: 'text-emerald-600 bg-emerald-50',
     },

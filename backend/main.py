@@ -93,7 +93,9 @@ async def analyze_route(req: RouteAnalyzeRequest):
     # Privacy Policy Gate
     is_confidential = req.sensitivity in ["CONFIDENTIAL", "HIGHLY_SENSITIVE"]
 
-    if is_confidential:
+    if is_confidential or not req.allow_cloud:
+        if req.hardware_ram_gb is None or req.hardware_ram_gb < 8:
+            raise HTTPException(status_code=422, detail="No supported local model fits the supplied hardware. Cloud fallback is prohibited.")
         # Strict local routing
         model = ModelSpec(
             id="qwen-2.5-coder-7b",
@@ -164,25 +166,8 @@ async def chat_completions(req: ChatCompletionRequest):
     """
     OpenAI-compatible drop-in completions API.
     """
-    return {
-        "id": f"chatcmpl-{int(time.time())}",
-        "object": "chat.completion",
-        "created": int(time.time()),
-        "model": req.model,
-        "choices": [{
-            "index": 0,
-            "message": {
-                "role": "assistant",
-                "content": f"Hello! This response was routed through the AquaRoute Sovereign Gateway using {req.model}."
-            },
-            "finish_reason": "stop"
-        }],
-        "usage": {
-            "prompt_tokens": 24,
-            "completion_tokens": 18,
-            "total_tokens": 42
-        }
-    }
+    raise HTTPException(status_code=501, detail="This Python gateway has no inference connector configured. Use the web workspace Groq or Ollama integration.")
+
 
 if __name__ == "__main__":
     import uvicorn

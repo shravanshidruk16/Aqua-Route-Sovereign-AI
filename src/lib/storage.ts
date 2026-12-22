@@ -61,13 +61,13 @@ export const INITIAL_DEMO_AUDIT_LOGS: AuditRecord[] = [
 ];
 
 export function getAuditLogs(): AuditRecord[] {
-  if (typeof window === 'undefined') return INITIAL_DEMO_AUDIT_LOGS;
+  if (typeof window === 'undefined') return [];
   const raw = localStorage.getItem(AUDIT_STORAGE_KEY);
-  if (!raw) return INITIAL_DEMO_AUDIT_LOGS;
+  if (!raw) return [];
   try {
     return JSON.parse(raw);
   } catch {
-    return INITIAL_DEMO_AUDIT_LOGS;
+    return [];
   }
 }
 
