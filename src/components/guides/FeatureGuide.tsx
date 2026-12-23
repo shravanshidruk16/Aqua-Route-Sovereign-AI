@@ -107,7 +107,7 @@ const guides: Record<AppView, Guide> = {
   },
   'private-runtime': {
     purpose: 'Use a centrally hosted isolated model through the company server.',
-    setup: ['Ask your administrator to provision the Linux worker using docs/PRIVATE-RUNTIME.md.', 'Obtain the AquaRoute runtime access token through your company secret channel.'],
+    setup: ['Open Administrator setup on this page to see the company server instructions.', 'Obtain the AquaRoute runtime access token through your company secret channel.'],
     steps: ['Enter the runtime access token.', 'Select Verify connection and inspection.', 'Review the observed security checks and export evidence.', 'Enter a public prompt and select Run private inference.', 'Review elapsed time and reported tokens.'],
     commands: [{ label: 'Administrator only, generate a random token on Linux', code: 'openssl rand -hex 32' }],
     terms: ['The runtime token is an AquaRoute secret.', 'A SHA-256 digest identifies the approved model file.', 'Inspection evidence records observed settings and has a 24 hour validity period.'],

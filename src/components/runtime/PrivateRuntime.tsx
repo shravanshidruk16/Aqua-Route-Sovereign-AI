@@ -1,5 +1,6 @@
 'use client';
 import { useState } from 'react';
+import { RuntimeSetupGuide } from './RuntimeSetupGuide';
 
 type Evidence = { observedAt: number; modelSha256: string; imageId: string; containerId: string; checks: Record<string, boolean> };
 type Run = { answer: string; durationMs: number; inputTokens: number | null; outputTokens: number | null; modelSha256: string };
@@ -37,6 +38,7 @@ export function PrivateRuntime() {
   const field = 'w-full rounded-xl border border-slate-300 bg-white p-3 text-sm';
   return <div className="mx-auto max-w-5xl space-y-6 p-4 sm:p-8">
     <section><h1 className="text-2xl font-bold">Private Company Runtime</h1><p className="mt-2 text-sm text-slate-600">Run a centrally hosted GGUF model on company infrastructure. Employees only need a browser.</p></section>
+    <RuntimeSetupGuide />
     <section className="rounded-2xl border bg-white p-5 space-y-4"><h2 className="font-semibold">Connect to your company worker</h2><p className="text-sm text-slate-600">Your administrator must deploy the isolated worker and AquaRoute together on company-owned Linux infrastructure, with HTTPS and restricted access. The cloud-hosted app cannot connect to a company Unix socket. The access token is held in this page&apos;s memory.</p><label className="block text-sm">Runtime access token<input type="password" autoComplete="off" className={field} value={token} onChange={e => { setToken(e.target.value); setEvidence(null); setResult(null); }} /></label><button className={button} disabled={busy || !token} onClick={() => run('status')}>Verify connection & inspection</button> {evidence && <button className={button} onClick={exportEvidence}>Export evidence</button>}
     {error && <p role="alert" className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">{error}</p>}
     {evidence && <div className="space-y-3"><p className="font-semibold text-teal-700">Worker responded and inspection matched the socket.</p><p className="text-xs text-slate-600">Observed {new Date(evidence.observedAt * 1000).toLocaleString()} · valid for 24 hours</p><p className="break-all text-xs">Model SHA-256: {evidence.modelSha256}</p><p className="break-all text-xs">Container image: {evidence.imageId}</p><div className="grid gap-2 sm:grid-cols-2">{Object.entries(evidence.checks).map(([key, passed]) => <div key={key} className="rounded-lg bg-slate-50 p-2 text-xs">{passed ? 'PASS' : 'FAIL'} · {key.replaceAll('_', ' ')}</div>)}</div></div>}
