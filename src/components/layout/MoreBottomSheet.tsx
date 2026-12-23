@@ -44,6 +44,7 @@ export const MoreBottomSheet: React.FC<MoreBottomSheetProps> = ({
   if (!isOpen) return null;
 
   const moreItems = [
+    { id: 'private-runtime' as AppView, title: 'Private Company Runtime', desc: 'Isolated central inference', icon: ShieldCheck, color: 'text-teal-600 bg-teal-50' },
     { id: 'operations' as AppView, title: 'Company AI Operations', desc: 'Usage, evaluations and governance', icon: BarChart3, color: 'text-teal-600 bg-teal-50' },
     {
       id: 'workspace' as AppView,

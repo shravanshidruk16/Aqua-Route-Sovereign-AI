@@ -1,6 +1,6 @@
 export interface GroqStreamStats {
-  tokensCount: number;
-  tokensPerSec: number;
+  tokensCount: number | null;
+  tokensPerSec: number | null;
   latencyMs: number;
 }
 
@@ -15,7 +15,7 @@ export async function streamGroqChat(
 ): Promise<GroqStreamStats> {
   const startTime = Date.now();
   let firstTokenTime: number | null = null;
-  let tokensEstimate = 0;
+  let completionTokens: number | null = null;
 
   const res = await fetch('/api/groq/chat', {
     method: 'POST',
@@ -47,9 +47,6 @@ export async function streamGroqChat(
     done = readerDone;
 
     if (value) {
-      if (!firstTokenTime) {
-        firstTokenTime = Date.now();
-      }
 
       pending += decoder.decode(value, { stream: true });
       const boundary = pending.lastIndexOf('\n');
@@ -63,8 +60,9 @@ export async function streamGroqChat(
 
         try {
           const parsed = JSON.parse(line.replace('data: ', ''));
+          if (typeof parsed.completionTokens === 'number') completionTokens = parsed.completionTokens;
           if (parsed.text) {
-            tokensEstimate += Math.max(1, Math.round(parsed.text.length / 4));
+            firstTokenTime ??= Date.now();
             onChunk(parsed.text);
           }
         } catch {
@@ -76,10 +74,10 @@ export async function streamGroqChat(
 
   const totalTimeSec = Math.max(0.05, (Date.now() - (firstTokenTime || startTime)) / 1000);
   const latencyMs = (firstTokenTime || Date.now()) - startTime;
-  const tokensPerSec = Math.round(tokensEstimate / totalTimeSec);
+  const tokensPerSec = completionTokens === null ? null : Math.round(completionTokens / totalTimeSec);
 
   return {
-    tokensCount: tokensEstimate,
+    tokensCount: completionTokens,
     tokensPerSec,
     latencyMs,
   };

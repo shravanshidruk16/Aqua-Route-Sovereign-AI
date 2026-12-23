@@ -288,6 +288,12 @@ export const AiNavigator: React.FC<AiNavigatorProps> = ({
           onOpenModelDetails(alt);
         }}
         onOpenCloudRedirect={(providerId) => {
+          const policy = getUserPreferences();
+          if (!activeDecision || ['CONFIDENTIAL', 'HIGHLY_SENSITIVE'].includes(activeDecision.sensitivityLevel) || policy.localOnlyMode || !policy.allowCloudProviders || policy.blockedProviders.includes(providerId)) {
+            setIsResultOpen(false);
+            setAnalysisError('This cloud destination is prohibited by the selected data sensitivity or saved privacy policy.');
+            return;
+          }
           setIsResultOpen(false);
           onOpenCloudRedirect(providerId, activeDecision?.userTask || taskInput);
         }}

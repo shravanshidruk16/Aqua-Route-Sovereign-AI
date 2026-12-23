@@ -211,11 +211,11 @@ export interface ChatMessage {
     model: string;
     location: string;
     latencyMs: number;
-    tokensCount: number;
-    tokensPerSec: number;
-    costUSD: number;
-    energyWh: number;
-    waterMl: number;
+    tokensCount: number | null;
+    tokensPerSec: number | null;
+    costUSD: number | null;
+    energyWh: number | null;
+    waterMl: number | null;
     privacyStatus: SensitivityLevel;
     isRealLocalExecution?: boolean;
   };

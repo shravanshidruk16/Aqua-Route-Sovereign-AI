@@ -101,7 +101,8 @@ export function executeRoutingAnalysis(
   for (const model of MODELS_CATALOGUE) {
     // Check Privacy Gate
     const isRemoteExecution = !model.isOpenWeight || Boolean(model.groqModelId);
-    if (isRemoteExecution && !cloudAllowedByPolicy) {
+    const providerId = model.groqModelId ? 'groq' : model.creator === 'Anthropic' ? 'anthropic-claude' : model.creator === 'OpenAI' ? 'openai-chatgpt' : model.creator === 'Google' ? 'google-gemini' : undefined;
+    if (isRemoteExecution && (!cloudAllowedByPolicy || (providerId && preferences.blockedProviders?.includes(providerId)))) {
       whyRejected.push({
         candidateName: model.name,
         reason: `Violates Sovereignty Policy: Task is classified as [${sensitivity}]. Remote transmission to ${model.creator} cloud is strictly prohibited.`,

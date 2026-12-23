@@ -24,6 +24,7 @@ import {
 import { AquaRouteLogo } from '../brand/AquaRouteLogo';
 
 export type AppView = 
+  | 'private-runtime'
   | 'operations'
   | 'landing'
   | 'dashboard' 
@@ -57,6 +58,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   ollamaConnected,
 }) => {
   const mainNavItems = [
+    { id: 'private-runtime' as AppView, label: 'Private Company Runtime', icon: ShieldCheck },
     { id: 'operations' as AppView, label: 'Company AI Operations', icon: Activity },
     { id: 'dashboard' as AppView, label: 'Overview', icon: Home },
     { id: 'navigator' as AppView, label: 'AI Navigator', icon: Compass, badge: 'Core' },

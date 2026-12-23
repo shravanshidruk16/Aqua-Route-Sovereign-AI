@@ -34,10 +34,11 @@ import {
 } from '@/types';
 import { MODELS_CATALOGUE } from '@/data/modelsData';
 import { 
-  getConversations, 
+  getConversations,
+  getUserPreferences,
   saveConversations 
 } from '@/lib/storage';
-import { streamOllamaChat } from '@/lib/ollamaClient';
+import { getOllamaEndpoint, streamOllamaChat } from '@/lib/ollamaClient';
 import { streamGroqChat } from '@/lib/groqClient';
 
 interface AiWorkspaceProps {
@@ -95,17 +96,7 @@ export const AiWorkspace: React.FC<AiWorkspaceProps> = ({
             role: 'assistant',
             content: `Welcome to **AquaRoute AI Workspace**. I am ready to process your prompts across local and sovereign AI runtimes.\n\n* Current active target: **${MODELS_CATALOGUE.find(m => m.id === selectedModelId)?.name || 'Local Model'}**\n* Data Sovereignty: **Enforced**\n* Cloud Transmission: **Controlled**`,
             timestamp: new Date().toISOString(),
-            telemetry: {
-              model: 'AquaRoute Router',
-              location: 'Local System',
-              latencyMs: 12,
-              tokensCount: 42,
-              tokensPerSec: 120,
-              costUSD: 0,
-              energyWh: 0.01,
-              waterMl: 0.02,
-              privacyStatus: 'INTERNAL',
-            },
+
           },
         ],
       };
@@ -189,6 +180,12 @@ export const AiWorkspace: React.FC<AiWorkspaceProps> = ({
   const handleSendMessage = async () => {
     if (!inputPrompt.trim() || isGenerating || !activeConvo) return;
 
+    const policy = getUserPreferences();
+    const restricted = policy.localOnlyMode || !policy.allowCloudProviders || ['CONFIDENTIAL', 'HIGHLY_SENSITIVE'].includes(policy.defaultSensitivity);
+    if (restricted && (currentModel.groqModelId || !currentModel.isOpenWeight || !/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?\/?$/.test(getOllamaEndpoint()))) {
+      window.alert('Your saved privacy policy prohibits this endpoint. Choose a loopback local model or use Private Company Runtime.');
+      return;
+    }
     const userMsgText = inputPrompt;
     setInputPrompt('');
 
@@ -211,9 +208,9 @@ export const AiWorkspace: React.FC<AiWorkspaceProps> = ({
         latencyMs: 0,
         tokensCount: 0,
         tokensPerSec: 0,
-        costUSD: currentModel.isOpenWeight ? 0 : 0.002,
-        energyWh: currentModel.sustainability.energyWhPer1kTokens,
-        waterMl: currentModel.sustainability.waterFootprintMlPer1kTokens,
+        costUSD: null,
+        energyWh: null,
+        waterMl: null,
         privacyStatus: 'INTERNAL',
       },
     };
@@ -232,7 +229,6 @@ export const AiWorkspace: React.FC<AiWorkspaceProps> = ({
     setIsGenerating(true);
     const startTime = Date.now();
     let accumulatedText = '';
-    let tokensEstimate = 0;
 
     abortControllerRef.current = new AbortController();
 
@@ -283,7 +279,7 @@ export const AiWorkspace: React.FC<AiWorkspaceProps> = ({
                             latencyMs: stats.latencyMs,
                             tokensCount: stats.tokensCount,
                             tokensPerSec: stats.tokensPerSec,
-                            costUSD: 0.0,
+                            costUSD: null,
                             location: 'Groq LPU (Ultra-Fast)',
                             isRealLocalExecution: false,
                           },
@@ -309,7 +305,7 @@ export const AiWorkspace: React.FC<AiWorkspaceProps> = ({
                   ...c,
                   messages: c.messages.map((m) =>
                     m.id === assistantMsgId
-                      ? { ...m, content: `**Groq API Notice:**\n${errMsg}` }
+                      ? { ...m, content: `**Groq API Notice:**\n${errMsg}`, telemetry: undefined }
                       : m
                   ),
                 }
@@ -329,12 +325,11 @@ export const AiWorkspace: React.FC<AiWorkspaceProps> = ({
           content: m.content,
         }));
 
-        await streamOllamaChat(
+        const stats = await streamOllamaChat(
           currentModel.ollamaTag,
           historyForOllama,
           (chunk) => {
             accumulatedText += chunk;
-            tokensEstimate += 1;
             setConversations((prevList) =>
               prevList.map((c) =>
                 c.id === activeConvo.id
@@ -351,7 +346,6 @@ export const AiWorkspace: React.FC<AiWorkspaceProps> = ({
           abortControllerRef.current.signal
         );
 
-        const durationSec = Math.max(0.1, (Date.now() - startTime) / 1000);
         // update telemetry
         setConversations((prevList) =>
           prevList.map((c) =>
@@ -365,8 +359,8 @@ export const AiWorkspace: React.FC<AiWorkspaceProps> = ({
                           telemetry: {
                             ...m.telemetry!,
                             latencyMs: Date.now() - startTime,
-                            tokensCount: tokensEstimate,
-                            tokensPerSec: Math.round(tokensEstimate / durationSec),
+                            tokensCount: stats.tokensCount,
+                            tokensPerSec: stats.tokensPerSec,
                             isRealLocalExecution: true,
                           },
                         }
@@ -379,67 +373,20 @@ export const AiWorkspace: React.FC<AiWorkspaceProps> = ({
         setIsGenerating(false);
         return;
       } catch (err: unknown) {
-        console.warn('Ollama streaming error, falling back to local simulation:', err);
+        console.warn('Ollama inference failed:', err instanceof Error ? err.name : 'Unknown error');
       }
     }
 
-    // Informative guidance when a local model is chosen but Ollama is not connected
-    const fallbackMessage = `⚠️ **Local Ollama Runtime Offline**\n\nThe model **${currentModel.name}** is an open-weight model configured for local execution, but Ollama is not running on \`http://localhost:11434\`.\n\n### ⚡ Instant Real AI:\nSwitch your model above to **OpenAI GPT-OSS 20B (Groq LPU)** or **Qwen 3.8 27B** to chat in real-time immediately using your active free Groq key (450+ tokens/sec).\n\n*Or start Ollama on your system: \`ollama run ${currentModel.ollamaTag || 'llama3.2'}\`*`;
-
-    const fullResponse = fallbackMessage;
-    const words = fullResponse.split(' ');
-    let wordIdx = 0;
-
-    const streamInterval = setInterval(() => {
-      if (wordIdx < words.length && !abortControllerRef.current?.signal.aborted) {
-        accumulatedText += (wordIdx === 0 ? '' : ' ') + words[wordIdx];
-        wordIdx++;
-        tokensEstimate = Math.round(accumulatedText.length / 4);
-
-        setConversations((prevList) =>
-          prevList.map((c) =>
-            c.id === activeConvo.id
-              ? {
-                  ...c,
-                  messages: c.messages.map((m) =>
-                    m.id === assistantMsgId ? { ...m, content: accumulatedText } : m
-                  ),
-                }
-              : c
-          )
-        );
-      } else {
-        clearInterval(streamInterval);
-        const durationSec = Math.max(0.1, (Date.now() - startTime) / 1000);
-
-        setConversations((prevList) => {
-          const finalList = prevList.map((c) =>
-            c.id === activeConvo.id
-              ? {
-                  ...c,
-                  messages: c.messages.map((m) =>
-                    m.id === assistantMsgId
-                      ? {
-                          ...m,
-                          telemetry: {
-                            ...m.telemetry!,
-                            latencyMs: Date.now() - startTime,
-                            tokensCount: tokensEstimate,
-                            tokensPerSec: Math.round(tokensEstimate / durationSec),
-                          },
-                        }
-                      : m
-                  ),
-                }
-              : c
-          );
-          saveConversations(finalList);
-          return finalList;
-        });
-
-        setIsGenerating(false);
-      }
-    }, 40);
+    // Report unavailable execution without synthetic telemetry.
+    const notice = currentModel.isOpenWeight
+      ? 'Local inference is unavailable. Start the selected Ollama model or use Private Company Runtime.'
+      : 'This cloud model has no configured inference connector.';
+    setConversations(previous => {
+      const updated = previous.map(c => c.id === activeConvo.id ? {...c, messages: c.messages.map(m => m.id === assistantMsgId ? {...m, content: notice, telemetry: undefined} : m)} : c);
+      saveConversations(updated);
+      return updated;
+    });
+    setIsGenerating(false);
   };
 
   const handleStopGeneration = () => {
@@ -640,13 +587,13 @@ export const AiWorkspace: React.FC<AiWorkspaceProps> = ({
                         {msg.telemetry.latencyMs}ms
                       </span>
                       <span>•</span>
-                      <span>{msg.telemetry.tokensCount} tok ({msg.telemetry.tokensPerSec} tok/s)</span>
+                      <span>{msg.telemetry.tokensCount ?? 'Unknown'} tok ({msg.telemetry.tokensPerSec ?? 'Unknown'} tok/s)</span>
                       <span>•</span>
                       <span className="text-emerald-700 font-semibold">
-                        {msg.telemetry.costUSD === 0 ? '$0.00' : `$${msg.telemetry.costUSD}`}
+                        {msg.telemetry.costUSD == null ? 'Cost unavailable' : `$${msg.telemetry.costUSD}`}
                       </span>
                       <span>•</span>
-                      <span className="text-blue-700 font-semibold">{msg.telemetry.waterMl} mL water</span>
+                      <span className="text-blue-700 font-semibold">{msg.telemetry.waterMl == null ? 'Water unmeasured' : `${msg.telemetry.waterMl} mL water`}</span>
                       <span>•</span>
                       <span className="px-1.5 py-0.2 rounded bg-teal-50 text-teal-800 font-bold border border-teal-200">
                         {msg.telemetry.privacyStatus}

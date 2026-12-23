@@ -2,6 +2,9 @@ import { NextRequest, NextResponse } from 'next/server';
 
 export async function POST(req: NextRequest) {
   try {
+    if (process.env.AQUAROUTE_DISABLE_CLOUD === 'true') {
+      return NextResponse.json({ error: 'Cloud inference is disabled by the server policy.' }, { status: 403 });
+    }
     const apiKey = 
       req.headers.get('x-groq-api-key') ||
       process.env.GROQ_API_KEY;
@@ -35,6 +38,7 @@ export async function POST(req: NextRequest) {
       messages: sanitizedMessages,
       stream,
       temperature,
+      max_completion_tokens: 2048,
     };
 
     const groqRes = await fetch('https://api.groq.com/openai/v1/chat/completions', {
@@ -95,6 +99,10 @@ export async function POST(req: NextRequest) {
               if (line.startsWith('data: ')) {
                 try {
                   const parsed = JSON.parse(line.replace('data: ', ''));
+                  const usage = parsed.usage || parsed.x_groq?.usage;
+                  if (typeof usage?.completion_tokens === 'number') {
+                    controller.enqueue(encoder.encode(`data: ${JSON.stringify({ completionTokens: usage.completion_tokens })}\n\n`));
+                  }
                   const delta = parsed.choices?.[0]?.delta;
 
                   let outputChunk = '';

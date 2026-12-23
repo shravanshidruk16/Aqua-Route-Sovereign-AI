@@ -1,11 +1,12 @@
+/* eslint-disable @typescript-eslint/no-require-imports -- CommonJS test harness loads transpiled modules. */
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 const ts = require('typescript');
 function load(file, fetch) {
-  const module = { exports: {} };
-  vm.runInNewContext(ts.transpileModule(fs.readFileSync(file, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, { module, exports: module.exports, fetch, TextDecoder, Date, AbortController, setTimeout, clearTimeout, console });
-  return module.exports;
+  const loadedModule = { exports: {} };
+  vm.runInNewContext(ts.transpileModule(fs.readFileSync(file, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, { module: loadedModule, exports: loadedModule.exports, fetch, TextDecoder, Date, AbortController, setTimeout, clearTimeout, console });
+  return loadedModule.exports;
 }
 function fragmented(text) {
   const bytes = new TextEncoder().encode(text);

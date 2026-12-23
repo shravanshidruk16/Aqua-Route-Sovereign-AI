@@ -97,7 +97,9 @@ export async function streamOllamaChat(
   messages: { role: string; content: string }[],
   onChunk: (chunk: string) => void,
   signal?: AbortSignal
-): Promise<void> {
+): Promise<{tokensCount: number | null; tokensPerSec: number | null}> {
+  let tokensCount: number | null = null;
+  let tokensPerSec: number | null = null;
   const endpoint = getOllamaEndpoint();
 
   const response = await fetch(`${endpoint}/api/chat`, {
@@ -137,6 +139,10 @@ export async function streamOllamaChat(
       for (const line of lines) {
         try {
           const parsed = JSON.parse(line);
+          if (parsed.done && typeof parsed.eval_count === 'number') {
+            tokensCount = parsed.eval_count;
+            if (typeof parsed.eval_duration === 'number' && parsed.eval_duration > 0) tokensPerSec = Math.round(tokensCount! / (parsed.eval_duration / 1e9));
+          }
           if (parsed.message?.content) {
             onChunk(parsed.message.content);
           }
@@ -146,4 +152,5 @@ export async function streamOllamaChat(
       }
     }
   }
+  return { tokensCount, tokensPerSec };
 }

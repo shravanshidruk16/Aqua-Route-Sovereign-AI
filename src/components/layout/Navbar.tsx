@@ -36,6 +36,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   isOnline,
 }) => {
   const viewTitles: Record<AppView, { title: string; subtitle: string }> = {
+    'private-runtime': { title: 'Private Company Runtime', subtitle: 'Isolated inference and runtime evidence' },
     operations: { title: 'Company AI Operations', subtitle: 'Usage, evaluations and governance evidence' },
     landing: { title: 'AquaRoute Sovereign AI', subtitle: 'Architecture & Overview' },
     dashboard: { title: 'Executive Dashboard', subtitle: 'Your AI. Your Rules.' },
