@@ -20,6 +20,7 @@ import {
   ExternalLink
 } from 'lucide-react';
 import { AquaRouteLogo } from '../brand/AquaRouteLogo';
+import { FeatureGuide } from '../guides/FeatureGuide';
 import { DotflickFooter } from '../brand/DotflickFooter';
 import { AppView } from '../layout/Sidebar';
 
@@ -226,6 +227,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
           </button>
         </div>
       </section>
+      <FeatureGuide view="landing" />
       <DotflickFooter />
     </div>
   );

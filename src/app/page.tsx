@@ -11,6 +11,7 @@ import { ExternalRedirectModal } from '@/components/common/ExternalRedirectModal
 import { LandingPage } from '@/components/landing/LandingPage';
 import { PrivateRuntime } from '@/components/runtime/PrivateRuntime';
 import { OperationsCenter } from '@/components/operations/OperationsCenter';
+import { FeatureGuide } from '@/components/guides/FeatureGuide';
 import { DotflickFooter } from '@/components/brand/DotflickFooter';
 import { HomeDashboard } from '@/components/dashboard/HomeDashboard';
 import { AiNavigator } from '@/components/navigator/AiNavigator';
@@ -264,6 +265,7 @@ export default function AquaRouteApp() {
           )}
           {currentView === 'private-runtime' && <PrivateRuntime />}
           {currentView === 'operations' && <OperationsCenter />}
+          <FeatureGuide key={currentView} view={currentView} />
           <DotflickFooter />
         </main>
       </div>
