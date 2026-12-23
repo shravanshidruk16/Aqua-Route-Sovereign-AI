@@ -12,10 +12,44 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
+function siteBase(): URL {
+  const configured = process.env.NEXT_PUBLIC_SITE_URL || process.env.URL ||
+    (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : "");
+  try {
+    const url = new URL(configured || "http://localhost:3000");
+    if (url.protocol !== "https:" && url.protocol !== "http:") throw new Error("Invalid site URL");
+    return new URL(url.origin);
+  } catch {
+    return new URL("http://localhost:3000");
+  }
+}
+
 export const metadata: Metadata = {
+  metadataBase: siteBase(),
   title: "AquaRoute Sovereign AI | One Intelligence. Every Model. The Right Execution Path.",
   description:
     "Don't Choose an AI. Let AquaRoute Find Your Best AI. Discover, compare, benchmark, and execute AI workloads across local, private, and cloud models with hardware-aware routing and sustainability metrics.",
+  alternates: { canonical: "/" },
+  openGraph: {
+    type: "website",
+    siteName: "AquaRoute Sovereign AI",
+    title: "AquaRoute Sovereign AI | AI Routing & Control Platform",
+    description: "Explore local, private, and cloud AI workflows with AquaRoute, a DOTFLICK product. Compare models, review privacy preferences, and test routing decisions.",
+    url: "/",
+    locale: "en_US",
+    images: [{
+      url: "/og-aquaroute.png",
+      width: 1200,
+      height: 630,
+      alt: "AquaRoute Sovereign AI, AI routing and control platform, a DOTFLICK product",
+    }],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "AquaRoute Sovereign AI | AI Routing & Control Platform",
+    description: "Explore local, private, and cloud AI workflows with AquaRoute, a DOTFLICK product.",
+    images: ["/og-aquaroute.png"],
+  },
   manifest: "/manifest.webmanifest",
   icons: {
     icon: "/icons/icon.svg",
