@@ -1,3 +1,6 @@
+import { getGatewayToken } from '@/components/common/GatewayTokenField';
+import type { GatewayPolicy } from './gatewayPolicy';
+
 export interface GroqStreamStats {
   tokensCount: number | null;
   tokensPerSec: number | null;
@@ -11,6 +14,7 @@ export async function streamGroqChat(
   groqModelId: string,
   messages: { role: string; content: string }[],
   onChunk: (text: string) => void,
+  policy: GatewayPolicy,
   signal?: AbortSignal
 ): Promise<GroqStreamStats> {
   const startTime = Date.now();
@@ -21,11 +25,13 @@ export async function streamGroqChat(
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
+      Authorization: 'Bearer ' + getGatewayToken(),
     },
     body: JSON.stringify({
       model: groqModelId,
       messages,
       stream: true,
+      policy,
     }),
     signal,
   });

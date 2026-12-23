@@ -1,160 +1,78 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
+import { cloudPolicyAllows, RequestLimiter, validateChat } from '@/lib/gatewayPolicy';
 
-export async function POST(req: NextRequest) {
+const limiter = new RequestLimiter();
+const approvedModels = ['openai/gpt-oss-20b', 'openai/gpt-oss-120b', 'qwen/qwen3.8-27b'];
+const hash = (s: string) => createHash('sha256').update(s).digest();
+function limit(name: string, fallback: number) {
+  const n = Number(process.env[name]);
+  return Number.isSafeInteger(n) && n > 0 ? Math.min(n, 100000) : fallback;
+}
+export async function POST(req: Request) {
+  const id = randomUUID();
+  const reply = (error: string, status: number) => Response.json({ error, requestId: id }, { status, headers: { 'Cache-Control': 'no-store' } });
+  const token = process.env.AQUAROUTE_GATEWAY_TOKEN || '';
+  if (token.length < 32 || !timingSafeEqual(hash(req.headers.get('authorization') || ''), hash('Bearer ' + token))) return reply('Gateway authentication required.', 401);
+  if (process.env.AQUAROUTE_DISABLE_CLOUD === 'true' || process.env.AQUAROUTE_ENABLE_GROQ !== 'true' ||
+      !(process.env.AQUAROUTE_ALLOWED_PROVIDERS || '').split(',').map(x => x.trim().toLowerCase()).includes('groq')) return reply('Groq is not enabled by server policy.', 403);
+  // Only trust a header if the deployment proxy removes incoming copies and sets it itself.
+  const header = process.env.AQUAROUTE_TRUSTED_IP_HEADER;
+  const client = header ? (req.headers.get(header) || 'unknown') : 'shared';
+  if (!limiter.take(client, Date.now(), limit('AQUAROUTE_REQUESTS_PER_MINUTE', 20), limit('AQUAROUTE_REQUESTS_PER_DAY', 200))) return reply('Gateway request limit reached.', 429);
+  let body: unknown;
   try {
-    if (process.env.AQUAROUTE_DISABLE_CLOUD === 'true') {
-      return NextResponse.json({ error: 'Cloud inference is disabled by the server policy.' }, { status: 403 });
-    }
-    const apiKey = 
-      req.headers.get('x-groq-api-key') ||
-      process.env.GROQ_API_KEY;
-
-    if (!apiKey) {
-      return NextResponse.json(
-        { error: 'GROQ_API_KEY is not configured on the server or in request headers.' },
-        { status: 401 }
-      );
-    }
-
-    const body = await req.json();
-    const { model = 'openai/gpt-oss-20b', messages = [], stream = true, temperature = 0.7 } = body;
-
-    // Filter out empty messages and ensure standard role values
-    const sanitizedMessages = Array.isArray(messages)
-      ? messages
-          .filter((m: any) => m && typeof m.content === 'string' && m.content.trim() !== '')
-          .map((m: any) => ({
-            role: m.role === 'assistant' ? 'assistant' : m.role === 'system' ? 'system' : 'user',
-            content: m.content.trim(),
-          }))
-      : [];
-
-    if (sanitizedMessages.length === 0) {
-      return NextResponse.json({ error: 'No valid non-empty messages provided.' }, { status: 400 });
-    }
-
-    const groqPayload = {
-      model,
-      messages: sanitizedMessages,
-      stream,
-      temperature,
-      max_completion_tokens: 2048,
-    };
-
-    const groqRes = await fetch('https://api.groq.com/openai/v1/chat/completions', {
-      method: 'POST',
-      headers: {
-        'Authorization': `Bearer ${apiKey.replace(/["']/g, '').trim()}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify(groqPayload),
+    const reader = req.body?.getReader();
+    if (!reader) return reply('Missing request body.', 400);
+    const decoder = new TextDecoder('utf-8', { fatal: true });
+    let size = 0, content = '';
+    try {
+      while (true) {
+        const chunk = await reader.read();
+        if (chunk.done) break;
+        size += chunk.value.byteLength;
+        if (size > 65536) return reply('Request too large.', 413);
+        content += decoder.decode(chunk.value, { stream: true });
+      }
+      body = JSON.parse(content + decoder.decode());
+    } finally { await reader.cancel().catch(() => undefined); }
+  } catch { return reply('Invalid JSON.', 400); }
+  const b = body as Record<string, unknown> | null;
+  if (!cloudPolicyAllows(b?.policy)) return reply('Cloud execution is prohibited by the supplied policy.', 403);
+  const models = process.env.AQUAROUTE_GROQ_MODELS
+    ? approvedModels.filter(m => process.env.AQUAROUTE_GROQ_MODELS!.split(',').map(x => x.trim()).includes(m))
+    : approvedModels;
+  const invalid = validateChat(body, models);
+  if (invalid || !b) return reply(invalid || 'Invalid request.', 400);
+  const key = process.env.GROQ_API_KEY;
+  if (!key) return reply('Groq is not configured on the server.', 503);
+  try {
+    const upstream = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+      method: 'POST', headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model: b.model, messages: (b.messages as { role: string; content: string }[]).map(({ role, content }) => ({ role, content })), stream: b.stream, max_completion_tokens: 2048, temperature: 0.7 }),
+      signal: AbortSignal.any([req.signal, AbortSignal.timeout(120000)]),
     });
-
-    if (!groqRes.ok) {
-      const errText = await groqRes.text();
-      return NextResponse.json(
-        { error: `Groq API Error (${groqRes.status}): ${errText}` },
-        { status: groqRes.status }
-      );
-    }
-
-    if (!stream) {
-      const data = await groqRes.json();
-      return NextResponse.json(data);
-    }
-
-    // Streaming response with real-time token forwarding
-    const encoder = new TextEncoder();
-    const decoder = new TextDecoder();
-    let hasStartedReasoning = false;
-    let hasEndedReasoning = false;
+    if (!upstream.ok) return reply('Groq request failed.', upstream.status === 429 ? 429 : 502);
+    if (!b.stream) return Response.json(await upstream.json(), { headers: { 'Cache-Control': 'no-store', 'X-Request-ID': id } });
+    const decoder = new TextDecoder(), encoder = new TextEncoder();
     let pending = '';
-
-    const customStream = new ReadableStream({
-      async start(controller) {
-        const reader = groqRes.body?.getReader();
-        if (!reader) {
-          controller.close();
-          return;
+    const transform = new TransformStream<Uint8Array, Uint8Array>({
+      transform(chunk, controller) {
+        pending += decoder.decode(chunk, { stream: true });
+        const end = pending.lastIndexOf('\n');
+        if (end < 0) return;
+        const lines = pending.slice(0, end).split('\n'); pending = pending.slice(end + 1);
+        for (const line of lines) {
+          if (!line.startsWith('data: ') || line.includes('[DONE]')) continue;
+          try {
+            const data = JSON.parse(line.slice(6));
+            const text = data.choices?.[0]?.delta?.content;
+            const tokens = data.usage?.completion_tokens ?? data.x_groq?.usage?.completion_tokens;
+            if (typeof text === 'string') controller.enqueue(encoder.encode('data: ' + JSON.stringify({ text }) + '\n\n'));
+            if (typeof tokens === 'number') controller.enqueue(encoder.encode('data: ' + JSON.stringify({ completionTokens: tokens }) + '\n\n'));
+          } catch { /* Ignore non-JSON event fragments. */ }
         }
-
-        try {
-          while (true) {
-            const { done, value } = await reader.read();
-            if (done) break;
-
-            pending += decoder.decode(value, { stream: true });
-            const boundary = pending.lastIndexOf('\n');
-            if (boundary < 0) continue;
-            const textChunk = pending.slice(0, boundary + 1);
-            pending = pending.slice(boundary + 1);
-            const lines = textChunk.split('\n').filter(l => l.trim() !== '');
-
-            for (const line of lines) {
-              if (line.includes('[DONE]')) {
-                controller.enqueue(encoder.encode('data: [DONE]\n\n'));
-                continue;
-              }
-
-              if (line.startsWith('data: ')) {
-                try {
-                  const parsed = JSON.parse(line.replace('data: ', ''));
-                  const usage = parsed.usage || parsed.x_groq?.usage;
-                  if (typeof usage?.completion_tokens === 'number') {
-                    controller.enqueue(encoder.encode(`data: ${JSON.stringify({ completionTokens: usage.completion_tokens })}\n\n`));
-                  }
-                  const delta = parsed.choices?.[0]?.delta;
-
-                  let outputChunk = '';
-
-                  // Handle reasoning stream from openai/gpt-oss-20b
-                  if (delta?.reasoning) {
-                    if (!hasStartedReasoning) {
-                      outputChunk += '> **Reasoning Trace:**\n> ';
-                      hasStartedReasoning = true;
-                    }
-                    outputChunk += delta.reasoning.replace(/\n/g, '\n> ');
-                  }
-
-                  // Handle content stream
-                  if (delta?.content) {
-                    if (hasStartedReasoning && !hasEndedReasoning) {
-                      outputChunk += '\n\n---\n\n';
-                      hasEndedReasoning = true;
-                    }
-                    outputChunk += delta.content;
-                  }
-
-                  if (outputChunk) {
-                    controller.enqueue(
-                      encoder.encode(`data: ${JSON.stringify({ text: outputChunk })}\n\n`)
-                    );
-                  }
-                } catch {
-                  // ignore JSON parse fragment
-                }
-              }
-            }
-          }
-        } catch (err: any) {
-          controller.error(err);
-          return;
-        }
-        controller.close();
-      },
+      }
     });
-
-    return new Response(customStream, {
-      headers: {
-        'Content-Type': 'text/event-stream; charset=utf-8',
-        'Cache-Control': 'no-cache, no-transform',
-        'Connection': 'keep-alive',
-      },
-    });
-  } catch (err: any) {
-    return NextResponse.json(
-      { error: err?.message || 'Internal server error while routing to Groq' },
-      { status: 500 }
-    );
-  }
+    return new Response(upstream.body?.pipeThrough(transform), { headers: { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', 'X-Request-ID': id } });
+  } catch { return reply('Groq is unavailable or timed out.', 502); }
 }

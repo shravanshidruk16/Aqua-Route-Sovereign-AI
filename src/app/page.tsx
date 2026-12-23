@@ -12,6 +12,7 @@ import { LandingPage } from '@/components/landing/LandingPage';
 import { PrivateRuntime } from '@/components/runtime/PrivateRuntime';
 import { OperationsCenter } from '@/components/operations/OperationsCenter';
 import { FeatureGuide } from '@/components/guides/FeatureGuide';
+import { samples } from '@/lib/sampleWorkflows';
 import { DotflickFooter } from '@/components/brand/DotflickFooter';
 import { HomeDashboard } from '@/components/dashboard/HomeDashboard';
 import { AiNavigator } from '@/components/navigator/AiNavigator';
@@ -34,15 +35,19 @@ import {
   DEFAULT_FALLBACK_HARDWARE 
 } from '@/lib/hardwareDetector';
 import { checkOllamaConnection } from '@/lib/ollamaClient';
+import { getUserPreferences } from '@/lib/storage';
 import { ONLINE_PROVIDERS } from '@/data/providersData';
+
+type InstallPromptEvent = Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> };
 
 export default function AquaRouteApp() {
   const [currentView, setCurrentView] = useState<AppView>('dashboard');
+  const [navigatorTask, setNavigatorTask] = useState<{ text: string; sensitivity: SensitivityLevel } | null>(null);
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
   const [isMoreOpen, setIsMoreOpen] = useState(false);
   const [isInstallModalOpen, setIsInstallModalOpen] = useState(false);
   const [canPromptNative, setCanPromptNative] = useState(false);
-  const [deferredPrompt, setDeferredPrompt] = useState<any>(null);
+  const [deferredPrompt, setDeferredPrompt] = useState<InstallPromptEvent | null>(null);
   const [isOnline, setIsOnline] = useState(true);
 
   // System State
@@ -78,13 +83,13 @@ export default function AquaRouteApp() {
     // 4. Listen for PWA beforeinstallprompt
     const handleBeforeInstall = (e: Event) => {
       e.preventDefault();
-      setDeferredPrompt(e);
+      setDeferredPrompt(e as InstallPromptEvent);
       setCanPromptNative(true);
     };
     window.addEventListener('beforeinstallprompt', handleBeforeInstall);
 
     // 5. Network online/offline detection
-    setIsOnline(navigator.onLine);
+    queueMicrotask(() => setIsOnline(navigator.onLine));
     const handleOnline = () => setIsOnline(true);
     const handleOffline = () => setIsOnline(false);
     window.addEventListener('online', handleOnline);
@@ -93,8 +98,8 @@ export default function AquaRouteApp() {
     // 6. Check URL query params for view (e.g. from PWA shortcut)
     const urlParams = new URLSearchParams(window.location.search);
     const viewParam = urlParams.get('view') as AppView;
-    if (viewParam) {
-      setCurrentView(viewParam);
+    if (viewParam && Object.hasOwn(samples, viewParam)) {
+      queueMicrotask(() => setCurrentView(viewParam));
     }
 
     return () => {
@@ -116,10 +121,20 @@ export default function AquaRouteApp() {
   };
 
   const handleLaunchTaskFromDashboard = (promptText: string, sensitivity: SensitivityLevel) => {
+    setNavigatorTask({ text: promptText, sensitivity });
     setCurrentView('navigator');
   };
 
-  const handleOpenCloudRedirect = (providerId: string, promptText: string) => {
+  const handleOpenCloudRedirect = async (providerId: string, promptText: string) => {
+    try {
+      const response = await fetch('/api/provider-policy', { cache: 'no-store' });
+      const data: { allowed: string[] } = await response.json();
+      const policy = getUserPreferences();
+      if (!response.ok || !Array.isArray(data.allowed) || !data.allowed.includes(providerId) ||
+        policy.localOnlyMode || !policy.allowCloudProviders || policy.blockedProviders.includes(providerId)) {
+        window.alert('This external provider is not approved by the current policy.'); return;
+      }
+    } catch { window.alert('Provider policy is unavailable.'); return; }
     const prov = ONLINE_PROVIDERS.find((p) => p.id === providerId) || ONLINE_PROVIDERS[0];
     setRedirectProvider(prov);
     setRedirectPrompt(promptText);
@@ -197,6 +212,8 @@ export default function AquaRouteApp() {
 
           {currentView === 'navigator' && (
             <AiNavigator
+              key={navigatorTask?.text || "navigator"}
+              initialTask={navigatorTask}
               hardware={hardware}
               ollamaConnected={ollamaConnected}
               onInstallModel={(m) => setActiveModelForInstall(m)}
@@ -251,7 +268,7 @@ export default function AquaRouteApp() {
           {currentView === 'sovereignty' && <SovereigntyCenter />}
 
           {(currentView === 'developer' || currentView === 'api-keys') && (
-            <DeveloperCenter hardware={hardware} />
+            <DeveloperCenter />
           )}
 
           {currentView === 'docs' && <DocumentationView />}

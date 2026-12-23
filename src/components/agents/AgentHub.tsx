@@ -89,20 +89,20 @@ export const AgentHub: React.FC = () => {
       <div className="space-y-2">
         <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-teal-50 text-teal-800 border border-teal-200">
           <Bot size={13} className="text-[#0D9488]" />
-          <span>Autonomous Agent Runtime Adapters</span>
+          <span>Sample workflow explorer</span>
         </div>
         <h1 className="text-2xl sm:text-3xl font-extrabold text-[#111318] tracking-tight">
           Agent Hub
         </h1>
         <p className="text-xs sm:text-sm text-[#717784] max-w-2xl leading-relaxed">
-          Deploy specialized autonomous agents across local sandboxes and hybrid private environments. Every risky action enforces strict human-in-the-loop approval.
+          Explore simulated agent workflows and approval steps. This view does not execute tools or change company systems.
         </p>
       </div>
 
       {/* Visual Agent Lifecycle Pipeline */}
       <div className="bg-white rounded-3xl p-6 shadow-sm border border-[#E2E8F0] space-y-4">
         <h2 className="text-xs font-semibold uppercase tracking-wider text-[#717784]">
-          Deterministic Agent Execution Workflow
+          Example agent workflow
         </h2>
         <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2 text-center text-xs">
           {[

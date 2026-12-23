@@ -30,6 +30,7 @@ import { saveRecentDecision, saveAuditLog, getUserPreferences } from '@/lib/stor
 import { RecommendationResultModal } from './RecommendationResultModal';
 
 interface AiNavigatorProps {
+  initialTask?: { text: string; sensitivity: SensitivityLevel } | null;
   hardware: HardwareProfile;
   ollamaConnected: boolean;
   onInstallModel: (model: Model) => void;
@@ -40,6 +41,7 @@ interface AiNavigatorProps {
 }
 
 export const AiNavigator: React.FC<AiNavigatorProps> = ({
+  initialTask,
   hardware,
   ollamaConnected,
   onInstallModel,
@@ -48,9 +50,10 @@ export const AiNavigator: React.FC<AiNavigatorProps> = ({
   onOpenCloudRedirect,
   onOpenModelDetails,
 }) => {
-  const [taskInput, setTaskInput] = useState('');
-  const [sensitivity, setSensitivity] = useState<SensitivityLevel>('INTERNAL');
+  const [taskInput, setTaskInput] = useState(initialTask?.text || '');
+  const [sensitivity, setSensitivity] = useState<SensitivityLevel>(initialTask?.sensitivity || 'INTERNAL');
   const [priorityWeight, setPriorityWeight] = useState<RoutingPreferences['priorityWeight']>('balanced');
+  const [budget, setBudget] = useState('');
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [analysisError, setAnalysisError] = useState('');
   const [activeDecision, setActiveDecision] = useState<RoutingDecision | null>(null);
@@ -65,15 +68,23 @@ export const AiNavigator: React.FC<AiNavigatorProps> = ({
     setAnalysisError('');
     setIsAnalyzing(true);
 
-    setTimeout(() => {
+    setTimeout(async () => {
       const policy = getUserPreferences();
+      let allowed: string[] = [];
+      try {
+        const response = await fetch('/api/provider-policy', { cache: 'no-store' });
+        const data: { allowed: string[] } = await response.json();
+        if (response.ok && Array.isArray(data.allowed)) allowed = data.allowed;
+      } catch { /* Cloud candidates remain blocked when policy is unavailable. */ }
+      const cloudProviders = ['groq', 'anthropic-claude', 'google-gemini', 'openai-chatgpt'];
       const decision = executeRoutingAnalysis(textToAnalyze, currentSens, hardware, {
         priorityWeight,
         allowCloudProviders: policy.allowCloudProviders && !policy.localOnlyMode,
-        blockedProviders: policy.blockedProviders,
+        blockedProviders: [...policy.blockedProviders, ...cloudProviders.filter(p => !allowed.includes(p))],
+        maxBudgetUSD: budget.trim() === '' ? undefined : Number(budget),
       });
 
-      if (decision.hardwareCompatibilityState === 'UNSUPPORTED') {
+      if (decision.hasEligibleRoute === false || decision.hardwareCompatibilityState === 'UNSUPPORTED') {
         setAnalysisError('No model meets the selected privacy, capability and hardware requirements. Adjust the task or hardware before proceeding.');
         setIsAnalyzing(false);
         return;
@@ -164,6 +175,13 @@ export const AiNavigator: React.FC<AiNavigatorProps> = ({
             </select>
           </div>
 
+          <div>
+            <label className="text-xs font-semibold text-slate-700">Estimated request budget (USD, optional)
+              <input type="number" min="0" step="0.01" value={budget} onChange={e => setBudget(e.target.value)}
+                className="mt-1 w-full rounded-xl border bg-white p-2 text-sm" />
+            </label>
+            <p className="text-xs text-slate-600">Filters catalogue estimates. Actual provider charges can differ.</p>
+          </div>
           {/* Pareto Optimization Preference */}
           <div>
             <label className="text-xs font-semibold text-[#475569] flex items-center justify-between mb-1.5">

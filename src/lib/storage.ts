@@ -93,7 +93,7 @@ export function saveRecentDecision(decision: RoutingDecision): void {
   if (typeof window === 'undefined') return;
   const current = getRecentDecisions();
   const filtered = current.filter(d => d.id !== decision.id);
-  const record = ['CONFIDENTIAL', 'HIGHLY_SENSITIVE'].includes(decision.sensitivityLevel) ? {...decision, userTask: '[Sensitive prompt omitted]'} : decision;
+  const record = { ...decision, userTask: '[Prompt omitted from decision history]' };
   const updated = [record, ...filtered.slice(0, 19)];
   localStorage.setItem(DECISIONS_STORAGE_KEY, JSON.stringify(updated));
 }

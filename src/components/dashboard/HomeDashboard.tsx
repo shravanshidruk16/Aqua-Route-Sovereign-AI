@@ -47,8 +47,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
   const [hasMounted, setHasMounted] = useState(false);
 
   useEffect(() => {
-    setRecentDecisions(getRecentDecisions());
-    setHasMounted(true);
+    queueMicrotask(() => { setRecentDecisions(getRecentDecisions()); setHasMounted(true); });
   }, []);
 
   const handleRunTask = () => {
@@ -89,16 +88,6 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
         {/* Input Controls Bar: Attachment, Privacy Selector, Submit */}
         <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
           <div className="flex items-center gap-2">
-            {/* Attachment Button */}
-            <button
-              onClick={() => alert('AquaRoute local file analysis: Select a PDF, CSV, or code file for sandboxed evaluation.')}
-              className="p-2.5 rounded-xl border border-[#E2E8F0] bg-[#F8F9FB] text-[#717784] hover:text-[#111318] hover:bg-slate-100 transition-colors flex items-center gap-1.5 text-xs font-semibold"
-              title="Attach confidential document or file"
-            >
-              <Paperclip size={15} />
-              <span className="hidden sm:inline">Attach File</span>
-            </button>
-
             {/* Privacy Sensitivity Selector */}
             <div className="flex items-center gap-1.5 bg-[#F8F9FB] border border-[#CBD5E1] rounded-xl px-2.5 py-1.5 text-xs">
               <ShieldCheck size={14} className="text-teal-600" />
@@ -110,7 +99,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
                 <option value="PUBLIC">PUBLIC (Cloud or Local)</option>
                 <option value="INTERNAL">INTERNAL (Approved Cloud)</option>
                 <option value="CONFIDENTIAL">CONFIDENTIAL (Local Only)</option>
-                <option value="HIGHLY_SENSITIVE">HIGHLY SENSITIVE (Air-Gapped)</option>
+                <option value="HIGHLY_SENSITIVE">HIGHLY SENSITIVE (Local only)</option>
               </select>
             </div>
           </div>
@@ -224,63 +213,14 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
         </button>
       </div>
 
-      {/* Dashboard Metrics (with explicit DEMO DATA label per requirements) */}
-      <div className="space-y-3">
-        <div className="flex items-center justify-between">
-          <h2 className="text-xs font-semibold uppercase tracking-wider text-[#717784]">
-            System Telemetry & Platform Overview
-          </h2>
-          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200">
-            DEMO DATA (Unconfigured Telemetry Mode)
-          </span>
+      <section className="space-y-3">
+        <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-600">Workspace overview</h2>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <div className="rounded-2xl border bg-white p-4"><p className="text-xs text-slate-600">Catalogue models</p><p className="text-xl font-bold">{MODELS_CATALOGUE.length}</p></div>
+          <div className="rounded-2xl border bg-white p-4"><p className="text-xs text-slate-600">Recent decisions on this browser</p><p className="text-xl font-bold">{hasMounted ? recentDecisions.length : 0}</p></div>
+          <div className="rounded-2xl border bg-white p-4"><p className="text-xs text-slate-600">Provider usage</p><p className="font-semibold">No central telemetry</p><p className="text-xs text-slate-600">Review recorded usage in Company AI Operations.</p></div>
         </div>
-
-        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3 text-center">
-          <div className="p-3.5 rounded-2xl bg-white border border-[#E2E8F0] shadow-2xs">
-            <span className="text-[10px] text-[#717784] block font-semibold">Total Models</span>
-            <span className="text-lg font-extrabold text-[#111318] mt-0.5 block">{MODELS_CATALOGUE.length}</span>
-            <span className="text-[10px] text-teal-700 font-medium">Verified</span>
-          </div>
-
-          <div className="p-3.5 rounded-2xl bg-white border border-[#E2E8F0] shadow-2xs">
-            <span className="text-[10px] text-[#717784] block font-semibold">Providers</span>
-            <span className="text-lg font-extrabold text-[#111318] mt-0.5 block">5</span>
-            <span className="text-[10px] text-blue-600 font-medium">Frontier Cloud</span>
-          </div>
-
-          <div className="p-3.5 rounded-2xl bg-white border border-[#E2E8F0] shadow-2xs">
-            <span className="text-[10px] text-[#717784] block font-semibold">Local Available</span>
-            <span className="text-lg font-extrabold text-emerald-700 mt-0.5 block">
-              {MODELS_CATALOGUE.filter(m => m.isOpenWeight).length}
-            </span>
-            <span className="text-[10px] text-emerald-600 font-medium">Open-Weight</span>
-          </div>
-
-          <div className="p-3.5 rounded-2xl bg-white border border-[#E2E8F0] shadow-2xs">
-            <span className="text-[10px] text-[#717784] block font-semibold">AI Requests</span>
-            <span className="text-lg font-extrabold text-[#111318] mt-0.5 block">1,428</span>
-            <span className="text-[10px] text-slate-500 font-medium">Sovereign routed</span>
-          </div>
-
-          <div className="p-3.5 rounded-2xl bg-white border border-[#E2E8F0] shadow-2xs">
-            <span className="text-[10px] text-[#717784] block font-semibold">Est. Cost</span>
-            <span className="text-lg font-extrabold text-emerald-600 mt-0.5 block">$14.80</span>
-            <span className="text-[10px] text-emerald-700 font-medium">+$38 saved</span>
-          </div>
-
-          <div className="p-3.5 rounded-2xl bg-white border border-[#E2E8F0] shadow-2xs">
-            <span className="text-[10px] text-[#717784] block font-semibold">Energy</span>
-            <span className="text-lg font-extrabold text-[#111318] mt-0.5 block">4.82 kWh</span>
-            <span className="text-[10px] text-slate-500 font-medium">Combined</span>
-          </div>
-
-          <div className="p-3.5 rounded-2xl bg-white border border-[#E2E8F0] shadow-2xs">
-            <span className="text-[10px] text-[#717784] block font-semibold">Water Footprint</span>
-            <span className="text-lg font-extrabold text-cyan-700 mt-0.5 block">12.4 L</span>
-            <span className="text-[10px] text-cyan-600 font-medium">[ESTIMATED]</span>
-          </div>
-        </div>
-      </div>
+      </section>
 
       {/* Recent Activity: Decisions & Tasks */}
       <div className="space-y-3">
@@ -305,7 +245,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
                     </span>
                     <span className="text-[10px] text-[#717784]">{dec.executionLocation}</span>
                   </div>
-                  <p className="text-[11px] text-[#475569] line-clamp-1">{dec.userTask}</p>
+                  <p className="text-[11px] text-[#475569] line-clamp-1">{dec.reason}</p>
                 </div>
 
                 <div className="flex items-center gap-3">
@@ -313,10 +253,10 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
                     {dec.estimatedCostUSD === 0 ? '$0.00' : `$${dec.estimatedCostUSD}`}
                   </span>
                   <button
-                    onClick={() => onLaunchTaskWithPrompt(dec.userTask, dec.sensitivityLevel)}
+                    onClick={() => onNavigate('navigator')}
                     className="text-xs font-semibold text-teal-700 hover:underline flex items-center"
                   >
-                    View Result <ChevronRight size={13} />
+                    Open Navigator <ChevronRight size={13} />
                   </button>
                 </div>
               </div>

@@ -62,6 +62,8 @@ export function detectTaskCategoryAndComplexity(taskText: string): {
   return { category, complexity, isAgentic, requiresVision };
 }
 
+function isHostedModel(model: Model) { return model.isHosted || !model.isOpenWeight || Boolean(model.groqModelId); }
+
 export function executeRoutingAnalysis(
   taskText: string,
   sensitivity: SensitivityLevel,
@@ -71,7 +73,7 @@ export function executeRoutingAnalysis(
     allowCloudProviders: true,
   }
 ): RoutingDecision {
-  const { category, complexity, isAgentic, requiresVision } = detectTaskCategoryAndComplexity(taskText);
+  const { category, complexity, requiresVision } = detectTaskCategoryAndComplexity(taskText);
 
   // STAGE 1: PRIVACY GATE
   // A cloud model must NEVER be recommended if sensitivity is CONFIDENTIAL or HIGHLY_SENSITIVE!
@@ -100,8 +102,12 @@ export function executeRoutingAnalysis(
 
   for (const model of MODELS_CATALOGUE) {
     // Check Privacy Gate
-    const isRemoteExecution = !model.isOpenWeight || Boolean(model.groqModelId);
+    const isRemoteExecution = model.isHosted || !model.isOpenWeight || Boolean(model.groqModelId);
     const providerId = model.groqModelId ? 'groq' : model.creator === 'Anthropic' ? 'anthropic-claude' : model.creator === 'OpenAI' ? 'openai-chatgpt' : model.creator === 'Google' ? 'google-gemini' : undefined;
+    if (!isRemoteExecution && preferences.blockedProviders?.some(p => p.toLowerCase() === 'ollama')) {
+      whyRejected.push({ candidateName: model.name, reason: 'The local Ollama provider is blocked.' });
+      continue;
+    }
     if (isRemoteExecution && (!cloudAllowedByPolicy || (providerId && preferences.blockedProviders?.includes(providerId)))) {
       whyRejected.push({
         candidateName: model.name,
@@ -149,6 +155,11 @@ export function executeRoutingAnalysis(
     const carbonG = (estTotalTokens / 1000) * model.sustainability.carbonGramsPer1kTokens;
     const waterMl = (estTotalTokens / 1000) * model.sustainability.waterFootprintMlPer1kTokens;
 
+    if (preferences.maxBudgetUSD !== undefined && (!Number.isFinite(preferences.maxBudgetUSD) || preferences.maxBudgetUSD < 0 || costUSD > preferences.maxBudgetUSD)) {
+      whyRejected.push({ candidateName: model.name, reason: 'Estimated request cost exceeds the configured budget.' });
+      continue;
+    }
+
     // Capability score for detected category
     let capabilityScore = 80;
     if (category === 'Coding') capabilityScore = model.scores.coding;
@@ -175,6 +186,8 @@ export function executeRoutingAnalysis(
       costWeight = 0.10;
       latencyWeight = 0.15;
       privacyWeight = 0.10;
+    } else if (preferences.priorityWeight === 'latency') {
+      latencyWeight = 0.60; qualityWeight = 0.20; costWeight = 0.10; privacyWeight = 0.05; greenWeight = 0.05;
     } else if (preferences.priorityWeight === 'sustainability') {
       greenWeight = 0.40;
       qualityWeight = 0.30;
@@ -197,8 +210,6 @@ export function executeRoutingAnalysis(
     let executionPath: ExecutionPathType = 'LOCAL_MODEL';
     if (isRemoteExecution) {
       executionPath = 'CLOUD_MODEL';
-    } else if (isAgentic) {
-      executionPath = 'AGENT_WORKFLOW';
     }
 
     scoredCandidates.push({
@@ -229,6 +240,7 @@ export function executeRoutingAnalysis(
       detectedCategory: category,
       executionPath: 'LOCAL_MODEL',
       recommendedModel: fallbackModel,
+      hasEligibleRoute: false,
       executionLocation: 'Ollama / Local Runtime',
       reason: 'No model passed the requested policy, capability and hardware constraints. Do not execute this fallback recommendation.',
       whySelected: ['No compatible candidate available; adjust hardware or task requirements.'],
@@ -252,16 +264,16 @@ export function executeRoutingAnalysis(
 
   // Generate transparent rationale
   if (selectedModel.groqModelId) {
-    whySelected.push(`Blistering Groq LPU throughput (~480 tokens/sec) on active free tier key.`);
-    whySelected.push(`Requires 0 GB client RAM; eliminates local fan noise and battery drain.`);
-    whySelected.push(`$0.00 compute fees under configured Groq cloud API.`);
+    whySelected.push('This model runs on Groq cloud infrastructure; provider access and quota must be configured.');
+    whySelected.push('Local model RAM requirements do not apply to hosted inference.');
+    whySelected.push('Actual charges depend on your provider plan and usage.');
     if (category === 'Coding') {
       whySelected.push(`High-accuracy code generation (${selectedModel.benchmarks.humanEval}% HumanEval score).`);
     } else if (category === 'Reasoning' || category === 'Mathematics') {
       whySelected.push(`Rigorous reasoning with internal chain-of-thought traces (${selectedModel.benchmarks.gsm8k}% GSM8K).`);
     }
   } else if (selectedModel.isOpenWeight) {
-    whySelected.push(`Guarantees 100% data sovereignty under your [${sensitivity}] data policy.`);
+    whySelected.push('This recommendation assumes a correctly configured local runtime. Verify its endpoint and network controls.');
     whySelected.push(`Operates locally with $0.00 cloud API fees.`);
     whySelected.push(`Memory footprint (${selectedModel.minRamRequiredGB} GB) is verified compatible with your ${hardware.ramGB} GB RAM.`);
     if (category === 'Coding') {
@@ -281,7 +293,7 @@ export function executeRoutingAnalysis(
   const executionLocation = selectedModel.groqModelId
     ? 'Groq Cloud LPU (Ultra-Fast)'
     : (selectedModel.isOpenWeight
-      ? (isAgentic ? 'Local Sandboxed Agent' : 'Ollama / Local Runtime')
+      ? 'Ollama / Local Runtime'
       : 'Cloud API');
 
   const alternatives = scoredCandidates.slice(1, 4).map(c => c.model);
@@ -295,8 +307,9 @@ export function executeRoutingAnalysis(
     detectedCategory: category,
     executionPath: topPick.executionPath,
     recommendedModel: selectedModel,
+    hasEligibleRoute: true,
     executionLocation,
-    reason: selectedModel.isOpenWeight
+    reason: !topPick.model.groqModelId && !isHostedModel(topPick.model)
       ? `Task requires ${category.toLowerCase()} capabilities with ${sensitivity.toLowerCase()} governance. ${selectedModel.name} delivers optimum quality locally on your ${hardware.os} system.`
       : `High-complexity task benefits from ${selectedModel.name}'s frontier reasoning and ${selectedModel.contextLength.toLocaleString()} token context window under current cloud policy.`,
     whySelected,

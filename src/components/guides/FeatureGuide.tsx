@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { SampleWorkflow } from './SampleWorkflow';
 import type { AppView } from '../layout/Sidebar';
 
 type Guide = {
@@ -81,15 +82,15 @@ const guides: Record<AppView, Guide> = {
     terms: ['Data egress means data leaving a system.', 'Browser preferences can be changed by the browser user.'],
   },
   developer: {
-    purpose: 'Explore routing examples and developer integration guidance.',
+    purpose: 'Test the configured Groq gateway with a public prompt.',
     setup: ['Review the actual deployment URL and available endpoints before running examples.'],
-    steps: ['Select an endpoint in the playground.', 'Enter a sample task and sensitivity.', 'Run the example and inspect its response.', 'Use the documented application endpoints for real integrations.'],
-    terms: ['An API is an interface for software requests.', 'The playground includes simulated responses.'],
+    steps: ['Obtain a gateway token from your administrator.', 'Enter an approved model ID and public prompt.', 'Select Send to Groq and review the response.'],
+    terms: ['An API is an interface for software requests.', 'A gateway token is separate from the provider API key.'],
   },
   'api-keys': {
-    purpose: 'Review the developer key demonstration.',
+    purpose: 'Review access to the configured developer gateway.',
     setup: ['Use your provider console to create real provider API keys.'],
-    steps: ['Open API Keys to inspect the example interface.', 'Treat generated example keys as placeholders.', 'Configure real secrets on your server through its secret manager.', 'Use Company AI Operations for session-only Groq credentials.'],
+    steps: ['Ask your administrator for the gateway token.', 'Enter it in the gateway form.', 'Configure the Groq key on the server through its secret manager.', 'Use Company AI Operations for measured evaluations.'],
     terms: ['An API key authenticates a request.', 'Never paste keys into prompts or commit them to Git.'],
   },
   docs: {
@@ -114,7 +115,7 @@ const guides: Record<AppView, Guide> = {
   },
   operations: {
     purpose: 'Record usage, evaluate models and review governance evidence.',
-    setup: ['Gather provider invoices or usage reports.', 'Obtain a Groq API key for live Groq evaluations if permitted.'],
+    setup: ['Gather provider invoices or usage reports.', 'Ask your administrator for a gateway token and a configured Groq server if permitted.'],
     steps: ['Add employee usage with the billing month and evidence reference.', 'Save records on this device or export a report.', 'Run a public prompt in Live benchmarks and review the output.', 'Enter comparable bills in Cost comparison.', 'Review governance controls and search pasted documents locally.'],
     terms: ['Budget used is calculated from reported spend and budget.', 'A self-assessment records your review of controls.', 'Knowledge search returns matching source paragraphs.'],
   },
@@ -131,7 +132,7 @@ export function FeatureGuide({ view }: { view: AppView }) {
       setCopyStatus('Copy is unavailable. Select the command text to copy it.');
     }
   }
-  return <section className="mx-auto max-w-6xl px-4 pb-6 sm:px-8" aria-label="Feature usage guide">
+  return <section className="mx-auto max-w-6xl space-y-3 px-4 pb-6 sm:px-8" aria-label="Feature usage guide">
     <details className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-6">
       <summary className="cursor-pointer text-base font-semibold text-teal-800">How to use this feature</summary>
       <div className="mt-4 space-y-5 text-sm text-slate-700">
@@ -143,5 +144,7 @@ export function FeatureGuide({ view }: { view: AppView }) {
         <div><h3 className="font-semibold text-slate-900">Key terms and takeaways</h3><ul className="mt-2 list-disc space-y-1 pl-5">{guide.terms.map(item => <li key={item}>{item}</li>)}</ul></div>
       </div>
     </details>
+    <SampleWorkflow key={view} view={view} />
+    <p className="text-xs text-slate-600">This evaluation edition does not connect to a shared database. Enterprise storage and identity integrations require separate implementation when AquaRoute is commercialized.</p>
   </section>;
 }

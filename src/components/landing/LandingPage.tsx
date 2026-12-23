@@ -132,7 +132,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   2
                 </span>
                 <span className="font-bold text-teal-950 block">Sovereign Gate</span>
-                <p className="text-[11px] text-teal-800">Hard privacy lock: Air-gapped vs approved egress</p>
+                <p className="text-[11px] text-teal-800">Local and cloud routing preferences</p>
               </div>
 
               <div className="p-4 rounded-2xl bg-[#F8F9FB] border border-[#E2E8F0] space-y-1.5 text-center">
@@ -180,9 +180,9 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               <div className="w-10 h-10 rounded-2xl bg-teal-50 text-teal-700 flex items-center justify-center">
                 <ShieldCheck size={22} />
               </div>
-              <h3 className="text-base font-bold text-[#111318]">Data Sovereignty Guarantee</h3>
+              <h3 className="text-base font-bold text-[#111318]">Privacy Controls</h3>
               <p className="text-xs text-[#717784] leading-relaxed">
-                Confidential data stays on-premise or on your local machine. Never risk enterprise IP leakage to public frontier APIs.
+                Sensitive requests are restricted in supported workflows. Verify runtime endpoints and network controls before using confidential data.
               </p>
             </div>
 

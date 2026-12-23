@@ -155,6 +155,7 @@ export interface RoutingDecision {
   detectedCategory: TaskCategory;
   executionPath: ExecutionPathType;
   recommendedModel: Model;
+  hasEligibleRoute?: boolean;
   executionLocation: string;
   reason: string;
   whySelected: string[];
@@ -227,5 +228,7 @@ export interface ChatConversation {
   createdAt: string;
   updatedAt: string;
   modelId: string;
+  highestSensitivity?: SensitivityLevel;
+  localOnlyHistory?: boolean;
   messages: ChatMessage[];
 }

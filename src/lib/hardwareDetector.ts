@@ -77,7 +77,7 @@ export async function detectSystemHardware(): Promise<HardwareProfile> {
   }
 
   // Check WebGPU availability
-  const nav = window.navigator as any;
+  const nav = window.navigator as Navigator & { gpu?: { requestAdapter: () => Promise<{ info?: { description?: string; vendor?: string; architecture?: string } } | null> } };
   if ('gpu' in nav && nav.gpu) {
     try {
       const adapter = await nav.gpu.requestAdapter();
@@ -129,7 +129,7 @@ export function evaluateHardwareCompatibility(
   reason: string;
   ramMarginGB: number;
 } {
-  if (!model.isOpenWeight) {
+  if (!model.isOpenWeight || model.isHosted || model.groqModelId) {
     return {
       state: 'COMPATIBLE',
       reason: 'Cloud hosted model executes on remote enterprise clusters; local hardware is not constrained.',

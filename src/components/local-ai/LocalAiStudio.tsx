@@ -63,9 +63,15 @@ export const LocalAiStudio: React.FC<LocalAiStudioProps> = ({
   const [selectedModelForInstall, setSelectedModelForInstall] = useState<Model | null>(null);
   const [selectedModelForColab, setSelectedModelForColab] = useState<Model | null>(null);
 
-  // Check Ollama tags on mount
+  // Check the saved endpoint on mount.
   useEffect(() => {
-    handleCheckOllama();
+    let active = true;
+    void checkOllamaConnection().then(result => {
+      if (!active) return;
+      setLocalOllamaModels(result.models);
+      if (!result.isConnected) setOllamaError(result.error || 'Cannot reach Ollama at endpoint.');
+    });
+    return () => { active = false; };
   }, []);
 
   const handleCheckOllama = async () => {

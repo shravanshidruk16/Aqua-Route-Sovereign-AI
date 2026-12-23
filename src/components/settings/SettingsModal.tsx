@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { 
   Settings as SettingsIcon, 
   ShieldCheck, 
@@ -35,11 +35,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [prefs, setPrefs] = useState<UserPreferences>(getUserPreferences());
   const [endpointInput, setEndpointInput] = useState(getOllamaEndpoint());
   const [savedSuccess, setSavedSuccess] = useState(false);
-
-  useEffect(() => {
-    setPrefs(getUserPreferences());
-    setEndpointInput(getOllamaEndpoint());
-  }, []);
 
   const handleSave = () => {
     setOllamaEndpoint(endpointInput);

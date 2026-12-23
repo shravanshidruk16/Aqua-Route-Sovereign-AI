@@ -32,8 +32,7 @@ export const SovereigntyCenter: React.FC = () => {
   const [selectedSensitivityFilter, setSelectedSensitivityFilter] = useState<string>('All');
 
   useEffect(() => {
-    setLogs(getAuditLogs());
-    setPrefs(getUserPreferences());
+    queueMicrotask(() => { setLogs(getAuditLogs()); setPrefs(getUserPreferences()); });
   }, []);
 
   const handleToggleLocalOnly = () => {
@@ -78,7 +77,7 @@ export const SovereigntyCenter: React.FC = () => {
       <div className="space-y-2">
         <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200">
           <ShieldCheck size={13} className="text-emerald-600" />
-          <span>Governance & Air-Gap Perimeter Controls</span>
+          <span>Governance & Local Privacy Controls</span>
         </div>
         <h1 className="text-2xl sm:text-3xl font-extrabold text-[#111318] tracking-tight">
           Sovereignty Center
@@ -95,23 +94,23 @@ export const SovereigntyCenter: React.FC = () => {
           <div className="flex items-center justify-between pb-3 border-b border-[#F1F4F8]">
             <div>
               <h2 className="text-sm font-bold text-[#111318]">Data Sovereignty Gateways</h2>
-              <p className="text-xs text-[#717784]">Enforce strict air-gap compliance</p>
+              <p className="text-xs text-[#717784]">Prefer local execution in this browser</p>
             </div>
             <span className={`text-xs px-2.5 py-1 rounded-full font-bold ${
               prefs.localOnlyMode ? 'bg-red-50 text-red-700 border border-red-200' : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
             }`}>
-              {prefs.localOnlyMode ? 'AIR-GAPPED LOCAL' : 'HYBRID PERMITTED'}
+              {prefs.localOnlyMode ? 'LOCAL ONLY' : 'HYBRID PERMITTED'}
             </span>
           </div>
 
-          {/* Master Air-Gap Toggle */}
+          {/* Local-only preference */}
           <div className="p-4 rounded-2xl bg-[#F8F9FB] border border-[#E2E8F0] flex items-center justify-between">
             <div className="space-y-0.5 pr-4">
               <span className="text-xs font-bold text-[#111318] block">
-                Strict Local-Only Air-Gap Mode
+                Local-Only Preference
               </span>
               <p className="text-[11px] text-[#717784] leading-relaxed">
-                Blocks all external cloud API egress across the entire application. All tasks force local or on-prem execution.
+                This browser preference blocks cloud inference in supported workflows. Server policy and network controls must be configured separately.
               </p>
             </div>
 
@@ -120,7 +119,7 @@ export const SovereigntyCenter: React.FC = () => {
               className={`w-12 h-6 rounded-full transition-colors relative shrink-0 ${
                 prefs.localOnlyMode ? 'bg-[#0D9488]' : 'bg-slate-300'
               }`}
-              aria-label="Toggle Air Gap Mode"
+              aria-label="Toggle local-only preference"
             >
               <span
                 className={`w-4 h-4 rounded-full bg-white absolute top-1 transition-transform ${
@@ -150,7 +149,7 @@ export const SovereigntyCenter: React.FC = () => {
               </div>
               <div className="p-2.5 rounded-xl bg-red-50 border border-red-200">
                 <span className="font-bold text-red-950 block">HIGHLY SENSITIVE</span>
-                <span className="text-[11px] text-red-800">100% Air-gapped local memory execution.</span>
+                <span className="text-[11px] text-red-800">Local execution requires a verified runtime and network controls.</span>
               </div>
             </div>
           </div>

@@ -40,6 +40,8 @@ import {
 } from '@/lib/storage';
 import { getOllamaEndpoint, streamOllamaChat } from '@/lib/ollamaClient';
 import { streamGroqChat } from '@/lib/groqClient';
+import { highestSensitivity, cloudPolicyAllows } from '@/lib/gatewayPolicy';
+import { GatewayTokenField } from '@/components/common/GatewayTokenField';
 
 interface AiWorkspaceProps {
   hardware: HardwareProfile;
@@ -66,8 +68,9 @@ export const AiWorkspace: React.FC<AiWorkspaceProps> = ({
   const abortControllerRef = useRef<AbortController | null>(null);
   const chatBottomRef = useRef<HTMLDivElement>(null);
 
-  // Initialize conversations from local storage
+  // Initialize conversations from local storage after hydration.
   useEffect(() => {
+    queueMicrotask(() => {
     const saved = getConversations();
     if (saved && saved.length > 0) {
       // Purge any legacy mock python snippet messages from earlier sessions
@@ -94,7 +97,7 @@ export const AiWorkspace: React.FC<AiWorkspaceProps> = ({
           {
             id: 'm-welcome',
             role: 'assistant',
-            content: `Welcome to **AquaRoute AI Workspace**. I am ready to process your prompts across local and sovereign AI runtimes.\n\n* Current active target: **${MODELS_CATALOGUE.find(m => m.id === selectedModelId)?.name || 'Local Model'}**\n* Data Sovereignty: **Enforced**\n* Cloud Transmission: **Controlled**`,
+            content: `Welcome to **AquaRoute AI Workspace**. I am ready to process your prompts across local and sovereign AI runtimes.\n\n* Current active target: **${MODELS_CATALOGUE.find(m => m.id === selectedModelId)?.name || 'Local Model'}**\n* Privacy depends on the selected runtime and server policy\n* Cloud Transmission: **Controlled**`,
             timestamp: new Date().toISOString(),
 
           },
@@ -104,11 +107,12 @@ export const AiWorkspace: React.FC<AiWorkspaceProps> = ({
       setActiveConvoId(defaultConvo.id);
       saveConversations([defaultConvo]);
     }
+    });
   }, []);
 
   useEffect(() => {
     if (preselectedModel) {
-      setSelectedModelId(preselectedModel.id);
+      queueMicrotask(() => setSelectedModelId(preselectedModel.id));
     }
   }, [preselectedModel]);
 
@@ -126,6 +130,7 @@ export const AiWorkspace: React.FC<AiWorkspaceProps> = ({
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
       modelId: selectedModelId,
+      highestSensitivity: getUserPreferences().defaultSensitivity,
       messages: [],
     };
     const updated = [newConvo, ...conversations];
@@ -181,9 +186,20 @@ export const AiWorkspace: React.FC<AiWorkspaceProps> = ({
     if (!inputPrompt.trim() || isGenerating || !activeConvo) return;
 
     const policy = getUserPreferences();
-    const restricted = policy.localOnlyMode || !policy.allowCloudProviders || ['CONFIDENTIAL', 'HIGHLY_SENSITIVE'].includes(policy.defaultSensitivity);
+    const priorSensitivity = activeConvo.highestSensitivity || (activeConvo.messages.some(m => m.id !== 'm-welcome') ? 'HIGHLY_SENSITIVE' : policy.defaultSensitivity);
+    const sensitivity = highestSensitivity(priorSensitivity, policy.defaultSensitivity) as SensitivityLevel;
+    const gatewayPolicy = { sensitivity, localOnly: !!activeConvo.localOnlyHistory || policy.localOnlyMode || !policy.allowCloudProviders, blockedProviders: policy.blockedProviders };
+    const restricted = gatewayPolicy.localOnly || ['CONFIDENTIAL', 'HIGHLY_SENSITIVE'].includes(sensitivity);
+    if (!currentModel.groqModelId && policy.blockedProviders.some(p => p.toLowerCase() === 'ollama')) {
+      window.alert('Ollama is blocked by your saved preferences.');
+      return;
+    }
     if (restricted && (currentModel.groqModelId || !currentModel.isOpenWeight || !/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?\/?$/.test(getOllamaEndpoint()))) {
       window.alert('Your saved privacy policy prohibits this endpoint. Choose a loopback local model or use Private Company Runtime.');
+      return;
+    }
+    if (currentModel.groqModelId && !cloudPolicyAllows(gatewayPolicy)) {
+      window.alert('This conversation or provider is restricted. Start a new public conversation or choose a local model.');
       return;
     }
     const userMsgText = inputPrompt;
@@ -217,6 +233,8 @@ export const AiWorkspace: React.FC<AiWorkspaceProps> = ({
 
     const updatedConvo: ChatConversation = {
       ...activeConvo,
+      highestSensitivity: sensitivity,
+      localOnlyHistory: gatewayPolicy.localOnly,
       title: activeConvo.messages.length === 0 ? userMsgText.slice(0, 32) : activeConvo.title,
       messages: [...activeConvo.messages, userMessage, initialAssistantMessage],
       updatedAt: new Date().toISOString(),
@@ -262,6 +280,7 @@ export const AiWorkspace: React.FC<AiWorkspaceProps> = ({
               )
             );
           },
+          gatewayPolicy,
           abortControllerRef.current.signal
         );
 
@@ -395,6 +414,8 @@ export const AiWorkspace: React.FC<AiWorkspaceProps> = ({
   };
 
   return (
+    <>
+    <div className="mx-auto max-w-6xl p-4"><p className="mb-2 text-xs text-slate-600">Chat history is stored in this browser. Do not use a shared computer for sensitive conversations.</p><GatewayTokenField /><p className="mt-2 text-xs text-amber-800">When Groq is selected, your messages are sent to Groq after the gateway approves the request.</p></div>
     <div className="max-w-6xl mx-auto px-2 sm:px-4 py-4 h-[calc(100vh-5rem)] flex flex-col lg:flex-row gap-4">
       {/* Left Chat Sessions Drawer / Sidebar */}
       <div className="hidden lg:flex flex-col w-64 bg-white rounded-3xl border border-[#E2E8F0] p-4 shadow-sm shrink-0">
@@ -496,7 +517,7 @@ export const AiWorkspace: React.FC<AiWorkspaceProps> = ({
             {currentModel.groqModelId ? (
               <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-300 flex items-center gap-1 shadow-2xs">
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                Groq LPU: Live Connected
+                Groq cloud selected
               </span>
             ) : (
               <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${
@@ -652,5 +673,6 @@ export const AiWorkspace: React.FC<AiWorkspaceProps> = ({
         </div>
       </div>
     </div>
+    </>
   );
 };
